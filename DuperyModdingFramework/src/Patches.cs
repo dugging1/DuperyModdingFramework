@@ -52,31 +52,37 @@ class Patches
     [HarmonyPrefix]
     static bool isClockRole(ref bool __result, Roles _role)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegionData.Lookup(id).RegionAvailable.Contains(BaseGameIDs.RegionClock)// RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.CLOCK)
-                || RegistryRepo.RoleRegionData.Lookup(id).IsGeneric// RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.NONE)
+            id => RegistryRepo.RoleData.Lookup(id).RegionTier.Keys.Contains(BaseGameIDs.RegionClock)// RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.CLOCK)
+                || isRoleGeneric(id)
             );
 
     [HarmonyPatch(typeof(RoleHelper), "isDocksRole")]
     [HarmonyPrefix]
     static bool isDocksRole(ref bool __result, Roles _role)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegionData.Lookup(id).RegionAvailable.Contains(BaseGameIDs.RegionDocks)
-                || RegistryRepo.RoleRegionData.Lookup(id).IsGeneric
+            id => RegistryRepo.RoleData.Lookup(id).RegionTier.Keys.Contains(BaseGameIDs.RegionDocks)
+                || isRoleGeneric(id)
         );
 
     [HarmonyPatch(typeof(RoleHelper), "isCasinoRole")]
     [HarmonyPrefix]
     static bool isCasinoRole(ref bool __result, Roles _role)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegionData.Lookup(id).RegionAvailable.Contains(BaseGameIDs.RegionCasino)
-                || RegistryRepo.RoleRegionData.Lookup(id).IsGeneric
+            id => RegistryRepo.RoleData.Lookup(id).RegionTier.Keys.Contains(BaseGameIDs.RegionCasino)
+                || isRoleGeneric(id)
         );
+
+    internal static bool isRoleGeneric(ID id)
+    {
+        var r = RegistryRepo.RoleData.Lookup(id);
+        HashSet<ID> Regions = [.. r.RegionTier.Keys];
+        return Regions.Contains(BaseGameIDs.RegionBackAlley) && Regions.Contains(BaseGameIDs.RegionCasino) && Regions.Contains(BaseGameIDs.RegionClock) && Regions.Contains(BaseGameIDs.RegionDocks);
+    }
 
     [HarmonyPatch(typeof(RoleHelper), "isGenericRole")]
     [HarmonyPrefix]
     static bool isGenericRole(ref bool __result, Roles _role)
-        => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegionData.Lookup(id).IsGeneric);
+        => isModdedRole(ref __result, _role, isRoleGeneric);
 
     [HarmonyPatch(typeof(RoleHelper), "isInnocent")]
     [HarmonyPrefix]
@@ -148,39 +154,5 @@ class Patches
         __result = ret;
         return false;
     }
-
-
-    // Gamestate no longer works with RegionSO objects. Should be translated to leads.
-
-    // [HarmonyPatch(typeof(GameState), nameof(GameState.setRegion))]
-    // [HarmonyPrefix]
-    // static bool setRegion(RegionDataSO _region_settings)
-    // {
-    //     List<Roles> availableRoles = getRegionDataSO_availableRoles(_region_settings);
-    //     if (DuperyModdingFramework.Instance.Config.ClearRegionAvailableRoles)
-    //         availableRoles.Clear();
-    //     if (DuperyModdingFramework.Instance.Config.ClearRegionStartingRoles)
-    //         _region_settings.starting_available_roles.Clear();
-    //     foreach (var kv in RegistryRepo.RoleRegions.KeyValue)
-    //         {
-    //             if (kv.Value.Contains(_region_settings.region) || kv.Value.Contains(Regions.NONE))
-    //             {
-    //                 availableRoles.Add((Roles)RegistryRepo.RoleEnumValue.Lookup(kv.Key));
-    //                 if (RegistryRepo.RoleStartingRegions.Lookup(kv.Key).Contains(_region_settings.region)
-    //                     || RegistryRepo.RoleStartingRegions.Lookup(kv.Key).Contains(Regions.NONE))
-    //                 {
-    //                     _region_settings.starting_available_roles.Add((Roles)RegistryRepo.RoleEnumValue.Lookup(kv.Key));
-    //                 }
-    //             }
-    //         }
-    //     return true;
-    // }
-
-    // static List<Roles> getRegionDataSO_availableRoles(RegionDataSO rd)
-    // {
-    //     return (List<Roles>)typeof(RegionDataSO).GetField("allowed_roles",
-    //         System.Reflection.BindingFlags.NonPublic
-    //         | System.Reflection.BindingFlags.Instance).GetValue(rd);
-    // }
 
 }

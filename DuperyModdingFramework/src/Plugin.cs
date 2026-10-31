@@ -9,7 +9,10 @@ using DMF_Lib;
 using DMF_Lib.Helpers;
 using DuperyModdingFramework.Internal;
 using GRGLib.Maybe;
+using GRGLib.Serializable;
 using HarmonyLib;
+using Nodes.Logic;
+using UnityEngine.SceneManagement;
 
 namespace DuperyModdingFramework;
 
@@ -18,13 +21,14 @@ namespace DuperyModdingFramework;
 [BepInProcess("Dupery.exe")]
 public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, PostInitCore
 {
-    public const string FrameworkVersion = "0.0.3";
+    public const string FrameworkVersion = "0.0.5";
     internal static new ManualLogSource Logger;
     internal new FrameworkConfig Config = new(Path.GetFullPath("."));
     private static DuperyModdingFramework instance = null;
     public static DuperyModdingFramework Instance { get => instance; }
 
     public static GameState GameState { get => GameHandler.State; }
+    public static RegionsSO RegionsData { get => GameHandler.instance.regions_data; }
 
     private void Awake()
     {
@@ -37,10 +41,70 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
 
         patchMethods();
+        RegistryRepo.RegionData.Register(BaseGameIDs.RegionClock, new RegionData(
+            () => getInitialRolesFromRegion(GetRegionData(CaseType.CLOCK)),
+            () => getTierUpRolesFromRegion(GetRegionData(CaseType.CLOCK)),
+            () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.CLOCK))
+        ));
+        RegistryRepo.RegionData.Register(BaseGameIDs.RegionDocks, new RegionData(
+            () => getInitialRolesFromRegion(GetRegionData(CaseType.DOCKS)),
+            () => getTierUpRolesFromRegion(GetRegionData(CaseType.DOCKS)),
+            () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.DOCKS))
+        ));
+        RegistryRepo.RegionData.Register(BaseGameIDs.RegionCasino, new RegionData(
+            () => getInitialRolesFromRegion(GetRegionData(CaseType.CASINO)),
+            () => getTierUpRolesFromRegion(GetRegionData(CaseType.CASINO)),
+            () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.CASINO))
+        ));
+        RegistryRepo.RegionData.Register(BaseGameIDs.RegionBackAlley, new RegionData(
+            () => getInitialRolesFromRegion(GetRegionData(CaseType.BACK_ALLEYS)),
+            () => getTierUpRolesFromRegion(GetRegionData(CaseType.BACK_ALLEYS)),
+            () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.BACK_ALLEYS))
+        ));
 
-        //SceneManager.sceneLoaded += OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
 
         LoadPlugins();
+
+    }
+
+    private void OnSceneLoaded(Scene s, LoadSceneMode mode)
+    {
+        if (s.name.Equals("LevelTransitionScene"))
+        {
+            Logger.LogInfo("Adding roles to region data.");
+            AddRegisteredRoles();
+        }
+    }
+
+    public static RegionDataSO GetRegionData(CaseType ct)
+    {
+        if (ct == CaseType.CLOCK || ct == CaseType.DOCKS || ct == CaseType.CASINO || ct == CaseType.BACK_ALLEYS)
+        {
+            return RegionsData[ct];
+        }
+        else
+        {
+            throw new NotImplementedException("Custom Regions not yet available (DuperyModdingFramework.GetRegionData)");
+        }
+    }
+
+    protected static List<RoleSetsGraph> getInitialRolesFromRegion(RegionDataSO RegionData)
+    {
+        var iSets = typeof(RegionDataSO).GetField("initial_sets", BindingFlags.Instance | BindingFlags.NonPublic);
+        return (List<RoleSetsGraph>)iSets.GetValue(RegionData);
+    }
+
+    protected static List<RoleSetsGraph> getTierUpRolesFromRegion(RegionDataSO RegionData)
+    {
+        var iSets = typeof(RegionDataSO).GetField("tier_up_sets", BindingFlags.Instance | BindingFlags.NonPublic);
+        return ((ListStruct<RoleSetsGraph>)iSets.GetValue(RegionData)).list;
+    }
+
+    protected static List<RoleSetsGraph> getNonePrimeSetsRolesFromRegion(RegionDataSO RegionData)
+    {
+        var iSets = typeof(RegionDataSO).GetField("none_prime_sets", BindingFlags.Instance | BindingFlags.NonPublic);
+        return ((ListStruct<RoleSetsGraph>)iSets.GetValue(RegionData)).list;
     }
 
     private void patchMethods()
@@ -57,88 +121,98 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
             RegisterRole(new("Base", empty.name), new RoleMetaData(
                 new Maybe<ID>(),
                 r.getClassificationFromRoleType(),
-                builder
+                builder,
+                []
             ));
         }
     }
 
-    // void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    // {
-    //     Logger.LogInfo($"Loaded scene with name: {scene.name}");
-    //     if (scene.name.Equals("CaseSelectionScene"))
-    //     {
-    //         Logger.LogInfo($"Processing CaseSelection Modifications");
-    //         Logger.LogInfo($"Initial gamestate has {getState().available_roles.Count} roles.");
-    //         //this.AddRegisteredRoles();
-    //         //getState().available_roles.Add((Roles)Enum.GetValues(typeof(Roles)).Length);
-    //         Logger.LogInfo($"Modified gamestate has {getState().available_roles.Count} roles.");
-    //     }
-
-    // }
-
-    private void ListAllClasses()
+    public static RoleSetsGraph AddRoleToGraph(RoleSetsGraph Graph, Roles Role)
     {
-        Assembly asm = Assembly.GetAssembly(typeof(Accountant));
+        var node = UnityEngine.ScriptableObject.CreateInstance<SetsRoleNode>();
 
-        using var file = File.OpenWrite("AssemblyData.txt");
-        using var fw = new StreamWriter(file);
+        if (node is null)
+            Logger.LogError($"SetsRoleNode for role with ID {(int)Role} is null");
 
-        foreach (var cls in asm.GetTypes())
+        if (Graph is null)
+            Logger.LogError($"RoleSetsGraph for role with ID {(int)Role} is null.");
+
+        var rolField = typeof(SetsRoleNode).GetField("role", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        if (rolField is null)
+            Logger.LogError($"SetsRoleNode.role field not found (via reflection).");
+
+        rolField.SetValue(node, Role);
+
+        Graph.nodes.Add(node);
+
+        return Graph;
+    }
+
+    public void AddRegisteredRoles()
+    {
+        //int i = Enum.GetValues(typeof(Roles)).Length;
+        foreach (var kv in RegistryRepo.RoleData.KeyValue)
         {
-            string clsType = cls.IsClass ? "Class" :
-                            cls.IsInterface ? "Interface" :
-                            cls.IsEnum ? "Enum" : "Unknown";
-            fw.WriteLine($"Type Name: {cls.Name} of kind: {clsType}");
-            foreach (var mem in cls.GetMembers())
+            int i = RegistryRepo.RoleEnumValue.Lookup(kv.Key);
+            //RegistryRepo.RoleEnumValue.Register(kv.Key, i);
+            foreach (var regions in kv.Value.RegionTier)
             {
-                if (mem.DeclaringType.Equals(cls))
+                ID regionID = regions.Key;
+                RegionData rd = RegistryRepo.RegionData.Lookup(regionID);
+                int tier = regions.Value;
+                Logger.LogInfo($"Adding role {kv.Key} to region {regionID} tier {tier}.");
+                if (tier == 0)
                 {
-                    if (mem is MethodInfo me)
+                    try
                     {
-                        string isStatic = me.IsStatic ? " (Static)" : "";
-                        string args = "(" + me.GetParameters()
-                                .Select(p => p.ParameterType.Name)
-                                .Aggregate("", (l, r) => l + "," + r) + ")";
-                        fw.WriteLine($"\tMethod Name{isStatic}: {mem.Name} with type: {args} -> {me.ReturnType}.");
+                        List<RoleSetsGraph> sGraph = rd.GetInitialRoles();
+                        if (sGraph.Count == 0)
+                            sGraph.Add(new RoleSetsGraph());
+                        AddRoleToGraph(sGraph[0], (Roles)i);
                     }
-                    else if (mem is FieldInfo f)
+                    catch (TargetException)
                     {
-                        string isStatic = f.IsStatic ? " (Static)" : "";
-                        fw.WriteLine($"\tField Name{isStatic}: {mem.Name} with type: {f.FieldType}.");
+                        Logger.LogWarning($"Could not get initial roles RoleSetsGraph(s) for region with ID {regionID}.");
                     }
-                    else if (mem is ConstructorInfo c)
+                }
+                else if (tier == 1)
+                {
+                    try
                     {
-                        string args = "(" + c.GetParameters()
-                                .Select(p => p.ParameterType.Name)
-                                .Aggregate("", (l, r) => l + "," + r) + ")";
-                        fw.WriteLine($"\tConstructor with args: {args}.");
+                        List<RoleSetsGraph> sGraph = rd.GetNonePrimeSets();
+                        if (sGraph.Count == 0)
+                            sGraph.Add(new RoleSetsGraph());
+                        AddRoleToGraph(sGraph[0], (Roles)i);
                     }
-                    else if (mem is PropertyInfo p)
+                    catch (TargetException)
                     {
-                        fw.WriteLine($"\tProperty Name: {mem.Name} with type: {p.PropertyType.Name}.");
+                        Logger.LogWarning($"Could not get NonePrimeSets RoleSetsGraph(s) for region with ID {regionID}.");
                     }
-                    else
+                }
+                else
+                {
+                    try
                     {
-                        //mem.GetUnderlyingType()
-                        fw.WriteLine($"\tMember Name: {mem.Name} with type: {mem.GetType()}.");
+                        List<RoleSetsGraph> sGraph = rd.GetTierUpRoles();
+                        tier -= 2;
+                        for (int j = sGraph.Count; j < tier + 1; j++)
+                        {
+                            sGraph.Add(new RoleSetsGraph());
+                        }
+                        AddRoleToGraph(sGraph[tier], (Roles)i);
+                    }
+                    catch (TargetException)
+                    {
+                        Logger.LogWarning($"Could not get TierUpRoles RoleSetsGraph(s) for region with ID {regionID}.");
                     }
                 }
             }
+            // gs.available_roles.Add((Roles)i);
+            //Logger.LogInfo($"Registered new Role with ID {kv.Key} with Enum Value {i}");
+            //i++;
         }
-
     }
-
-    // public void AddRegisteredRoles()
-    // {
-    //     GameState gs = getState();
-    //     int i = Enum.GetValues(typeof(Roles)).Length;
-    //     foreach (var kv in RegistryRepo.RoleData.KeyValue)
-    //     {
-    //         RegistryRepo.RoleEnumValue.Register(kv.Key, i);
-    //         gs.available_roles.Add((Roles)i);
-    //         Logger.LogInfo($"Registered new Role with ID {kv.Key} and name {kv.Value.EnglishName} with Enum Value {i}");
-    //     }
-    // }
 
     public IDuperyPlugin getPluginCore(ID ID)
         => RegistryRepo.Plugins.Lookup(ID);
@@ -151,7 +225,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     public Roles RegisterRole(ID ID, RoleMetaData Role)
     {
         RegistryRepo.RoleData.Register(ID, Role);
-        RegistryRepo.RoleRegionData.Register(ID, new RoleRegionData());
+        // RegistryRepo.RoleRegionData.Register(ID, new RoleRegionData());
         int RoleVal = RegistryRepo.NextRoleEnumValue;
         RegistryRepo.NextRoleEnumValue++;
         RegistryRepo.RoleEnumValue.Register(ID, RoleVal);
@@ -159,18 +233,16 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         return (Roles)RoleVal;
     }
 
-    public void RegisterRoleInRegion(ID ID, bool starting_available_roles = false)
-    {
-        RegistryRepo.RoleRegionData.Lookup(ID).IsGeneric = true;
-        if (starting_available_roles)
-            RegistryRepo.RoleRegionData.Lookup(ID).IsGenericStarting = true;
-    }
+    // public void RegisterRoleInRegion(ID ID)//, bool starting_available_roles = false)
+    // {
+    //     // RegistryRepo.RoleRegionData.Lookup(ID).IsGeneric = true;
+    //     // if (starting_available_roles)
+    //     //     RegistryRepo.RoleRegionData.Lookup(ID).IsGenericStarting = true;
+    // }
 
-    public void RegisterRoleInRegion(ID ID, ID Region, bool starting_available_roles = false)
+    public void RegisterRoleInRegion(ID ID, ID Region, int Tier)
     {
-        RegistryRepo.RoleRegionData.Lookup(ID).RegionAvailable.Add(Region);
-        if (starting_available_roles)
-            RegistryRepo.RoleRegionData.Lookup(ID).RegionStartingAvailable.Add(Region);
+        RegistryRepo.RoleData.Lookup(ID).RegionTier.Add(Region, Tier);
     }
 
     public IConfigHandler RegisterConfigFile(ID ID)
@@ -213,6 +285,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         {
             p.PostInit(this);
         }
+
         Logger.LogInfo("Finished loading plugins.");
     }
 
@@ -337,10 +410,10 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     }
 
     public HashSet<ID> getRegionAvailable(ID ID)
-        => RegistryRepo.RoleRegionData.Lookup(ID).RegionAvailable;
+        => [.. RegistryRepo.RoleData.Lookup(ID).RegionTier.Keys];
 
-    public HashSet<ID> getRegionStarting(ID ID)
-        => RegistryRepo.RoleRegionData.Lookup(ID).RegionStartingAvailable;
+    // public HashSet<ID> getRegionStarting(ID ID)
+    //     => RegistryRepo.RoleRegionData.Lookup(ID).RegionStartingAvailable;
 
     public RoleMetaData GetRoleMetaData(ID ID)
         => RegistryRepo.RoleData.Lookup(ID);

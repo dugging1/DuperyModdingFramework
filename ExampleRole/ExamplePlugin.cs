@@ -26,11 +26,18 @@ public class ExamplePlugin : IDuperyPlugin
         ExampleRole.roleValue = Core.RegisterRole(ExampleRole.ID, new RoleMetaData(
             new GRGLib.Maybe.Maybe<ID>(), // No image is register with this role (a default is used)
             RoleClassifications.INNOCENT,
-            new ExampleRoleFactory()
+            new ExampleRoleFactory(),
+            new Dictionary<ID, int>()
+            {
+                { BaseGameIDs.RegionClock, 0 },
+                { BaseGameIDs.RegionBackAlley, 0 },
+                { BaseGameIDs.RegionCasino, 0 },
+                { BaseGameIDs.RegionDocks, 0 }
+            }
         ));
 
         //Allow the example role to be (a starting role) generated in all regions.
-        Core.RegisterRoleInRegion(ExampleRole.ID, true);
+        // Core.RegisterRoleInRegion(ExampleRole.ID, true);
     }
 
     public void PostInit(PostInitCore Core) { }

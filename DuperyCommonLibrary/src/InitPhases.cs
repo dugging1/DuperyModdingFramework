@@ -52,19 +52,12 @@ public interface InitCore
     Roles RegisterRole(ID ID, RoleMetaData Role);
 
     /// <summary>
-    /// Register a role as a generic role, which will appear in all regions.
-    /// </summary>
-    /// <param name="ID">The ID of the role.</param>
-    /// <param name="startingRole">Whether the role should be available for generation from the start.</param>
-    void RegisterRoleInRegion(ID ID, bool startingRole = false);
-
-    /// <summary>
     /// Register a role to a specific region.
     /// </summary>
     /// <param name="ID">The ID of the role to register.</param>
     /// <param name="Region">The region to register the role to.</param>
-    /// <param name="startingRole">Whether the role should be available for generation from the start.</param>
-    void RegisterRoleInRegion(ID ID, ID Region, bool startingRole = false);
+    /// <param name="Tier">The tier the role should be added to. Tier 0 is initial roles. Tier 1 is 'none_prime_sets'.</param>
+    void RegisterRoleInRegion(ID ID, ID Region, int Tier);
 }
 
 public interface PostInitCore
@@ -80,7 +73,6 @@ public interface PostInitCore
 
     /// <summary>
     /// Gets the set of regions where a given role can appear.
-    /// Regions.NONE represents all regions.
     /// </summary>
     /// <param name="ID">The ID of the role to get the region data for.</param>
     /// <returns>The set of regions where the role can appear.</returns>
@@ -92,7 +84,7 @@ public interface PostInitCore
     /// </summary>
     /// <param name="ID">The ID of the role to get the region data for.</param>
     /// <returns>The set of regions where the role is a starting role.</returns>
-    HashSet<ID> getRegionStarting(ID ID);
+    // HashSet<ID> getRegionStarting(ID ID);
 
     /// <summary>
     /// Gets the meta data associated with a given role.
