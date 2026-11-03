@@ -272,6 +272,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
                     {
                         List<List<RoleSetsGraph>> sGraph = rd.GetTierUpRoles();
                         tier -= 2;
+                        while (sGraph.Count < tier) { sGraph.Add([]); }
                         for (int j = sGraph.Count; j < tier + 1; j++)
                         {
                             if (sGraph[j].Count == 0)
