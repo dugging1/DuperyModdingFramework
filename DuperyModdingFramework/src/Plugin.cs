@@ -31,7 +31,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     public static RegionsSO RegionsData { get => GameHandler.instance.regions_data; }
 
 
-    private PluginInitialiser PluginSetup;
+    public static PluginInitialiser PluginSetup;
 
     private void Awake()
     {
@@ -513,19 +513,19 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
             => Role.createRole(address, new UnityEngine.Vector2Int(boardPos.Item1, boardPos.Item2), rand, _true_self);
     }
 
-    private class PluginInitialiser(List<IDuperyPlugin> Plugins, PreInitCore pre, InitCore init, PostInitCore post)
+    public class PluginInitialiser(List<IDuperyPlugin> Plugins, PreInitCore pre, InitCore init, PostInitCore post)
     {
-        public void DoPreInit()
+        internal void DoPreInit()
         {
             Plugins.ForEach(p => p.PreInit(pre));
         }
 
-        public void DoInit()
+        internal void DoInit()
         {
             Plugins.ForEach(p => p.Init(init));
         }
 
-        public void DoPostInit()
+        internal void DoPostInit()
         {
             Plugins.ForEach(p => p.PostInit(post));
         }

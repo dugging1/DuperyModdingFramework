@@ -12,6 +12,12 @@ public class ExamplePlugin : IDuperyPlugin
 
     public IDictionary<ID, DependencyData> PluginDependencies { get; } = new Dictionary<ID, DependencyData>();
 
+    public string PluginName => "Example Plugin";
+
+    public string Author => "dugging";
+
+    public string Description => "An example plugin for learning the framework.";
+
     public void PreInit(PreInitCore Core)
     {
         // Register config file or images here.
