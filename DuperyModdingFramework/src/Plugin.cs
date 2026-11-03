@@ -30,6 +30,9 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     public static GameState GameState { get => GameHandler.State; }
     public static RegionsSO RegionsData { get => GameHandler.instance.regions_data; }
 
+
+    private PluginInitialiser PluginSetup;
+
     private void Awake()
     {
         if (instance is not null)
@@ -64,16 +67,104 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
         SceneManager.sceneLoaded += OnSceneLoaded;
 
+        Logger.LogInfo("Loading mods.");
         LoadPlugins();
+        Logger.LogInfo("Finished loading plugins.");
 
+        Logger.LogInfo("Starting plugin Pre-Initialisation.");
+        PluginSetup.DoPreInit();
+
+        Logger.LogInfo("Starting plugin Initialisation.");
+        PluginSetup.DoInit();
     }
 
     private void OnSceneLoaded(Scene s, LoadSceneMode mode)
     {
         if (s.name.Equals("LevelTransitionScene"))
         {
+            Logger.LogInfo("Constructing base game data.");
+            ConstructBaseGameData();
+
+            Logger.LogInfo("Starting plugin Post-Initialisation.");
+            PluginSetup.DoPostInit();
+
             Logger.LogInfo("Adding roles to region data.");
             AddRegisteredRoles();
+        }
+    }
+
+    private void RegisterVanillaRoles()
+    {
+        Logger.LogInfo("Getting base game role dictionary.");
+        var f = typeof(BaseGameIDs).GetField("BaseGameRoles", BindingFlags.Static | BindingFlags.NonPublic);
+        Dictionary<Roles, ID> baseGameLookup = (Dictionary<Roles, ID>)f.GetValue(null);
+
+        foreach (var r in (Roles[])Enum.GetValues(typeof(Roles)))
+        {
+            try
+            {
+                var empty = r.createEmptyRole();
+                var builder = new VanillaRoleBuilder(r);
+
+                ID roleID = new("Base", empty.name);
+
+                Logger.LogInfo($"Added {r} to Base Game Lookup.");
+                baseGameLookup[r] = roleID;
+
+                RegisterBaseGameRole(roleID, new RoleMetaData(
+                    new Maybe<ID>(),
+                    r.getClassificationFromRoleType(),
+                    builder,
+                    []
+                ), r);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+        }
+    }
+
+    private void ConstructBaseGameData()
+    {
+        RegisterVanillaRoles();
+        ConstructBaseGameData(BaseGameIDs.RegionDocks);
+        ConstructBaseGameData(BaseGameIDs.RegionClock);
+        ConstructBaseGameData(BaseGameIDs.RegionCasino);
+    }
+
+    private void ConstructBaseGameData(ID region)
+    {
+        Dictionary<ID, int> tierMap = new Dictionary<ID, int>();
+        RegionData data = RegistryRepo.RegionData.Lookup(region);
+
+        Logger.LogInfo($"Collecting base game initial roles from region {region}.");
+        List<Roles> initialRoles = data.GetInitialRoles().Select(g => g.getSetRoles()).Aggregate(new List<Roles>(), (acc, x) => { acc.AddRange(x); return acc; });
+        foreach (Roles initRole in initialRoles)
+        {
+            ID roleID = BaseGameIDs.GetBaseGameID(initRole);
+            RegistryRepo.RoleData.Lookup(roleID).RegionTier[region] = 0;
+        }
+
+        Logger.LogInfo($"Collecting base game non-prime roles from region {region}.");
+        List<Roles> nonPrime = data.GetNonePrimeSets().Select(g => g.getSetRoles()).Aggregate(new List<Roles>(), (acc, x) => { acc.AddRange(x); return acc; });
+        foreach (Roles np in nonPrime)
+        {
+            ID roleID = BaseGameIDs.GetBaseGameID(np);
+            RegistryRepo.RoleData.Lookup(roleID).RegionTier[region] = 1;
+        }
+
+        Logger.LogInfo($"Collecting base game tier-up roles from region {region}.");
+        List<List<Roles>> tierUp = [.. data.GetTierUpRoles().Select(tiers =>
+            tiers.Select(g => g.getSetRoles()).Aggregate(new List<Roles>(), (acc, xs) => { acc.AddRange(xs); return acc; })
+        )];
+        for (int i = 0; i < tierUp.Count; i++)
+        {
+            foreach (Roles tierRole in tierUp[i])
+            {
+                ID roleID = BaseGameIDs.GetBaseGameID(tierRole);
+                RegistryRepo.RoleData.Lookup(roleID).RegionTier[region] = i;
+            }
         }
     }
 
@@ -95,36 +186,21 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         return (List<RoleSetsGraph>)iSets.GetValue(RegionData);
     }
 
-    protected static List<RoleSetsGraph> getTierUpRolesFromRegion(RegionDataSO RegionData)
+    protected static List<List<RoleSetsGraph>> getTierUpRolesFromRegion(RegionDataSO RegionData)
     {
         var iSets = typeof(RegionDataSO).GetField("tier_up_sets", BindingFlags.Instance | BindingFlags.NonPublic);
-        return ((ListStruct<RoleSetsGraph>)iSets.GetValue(RegionData)).list;
+        return [.. ((List<ListStruct<RoleSetsGraph>>)iSets.GetValue(RegionData)).Select(l => l.list)];
     }
 
     protected static List<RoleSetsGraph> getNonePrimeSetsRolesFromRegion(RegionDataSO RegionData)
     {
         var iSets = typeof(RegionDataSO).GetField("none_prime_sets", BindingFlags.Instance | BindingFlags.NonPublic);
-        return ((ListStruct<RoleSetsGraph>)iSets.GetValue(RegionData)).list;
+        return (List<RoleSetsGraph>)iSets.GetValue(RegionData);
     }
 
     private void patchMethods()
     {
         Harmony.CreateAndPatchAll(typeof(Patches));
-    }
-
-    private void RegisterVanillaRoles()
-    {
-        foreach (var r in (Roles[])Enum.GetValues(typeof(Roles)))
-        {
-            var empty = r.createEmptyRole();
-            var builder = new VanillaRoleBuilder(r);
-            RegisterRole(new("Base", empty.name), new RoleMetaData(
-                new Maybe<ID>(),
-                r.getClassificationFromRoleType(),
-                builder,
-                []
-            ));
-        }
     }
 
     public static RoleSetsGraph AddRoleToGraph(RoleSetsGraph Graph, Roles Role)
@@ -194,13 +270,14 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
                 {
                     try
                     {
-                        List<RoleSetsGraph> sGraph = rd.GetTierUpRoles();
+                        List<List<RoleSetsGraph>> sGraph = rd.GetTierUpRoles();
                         tier -= 2;
                         for (int j = sGraph.Count; j < tier + 1; j++)
                         {
-                            sGraph.Add(new RoleSetsGraph());
+                            if (sGraph[j].Count == 0)
+                                sGraph[j].Add(new RoleSetsGraph());
                         }
-                        AddRoleToGraph(sGraph[tier], (Roles)i);
+                        AddRoleToGraph(sGraph[tier][0], (Roles)i);
                     }
                     catch (TargetException)
                     {
@@ -214,8 +291,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         }
     }
 
-    public IDuperyPlugin getPluginCore(ID ID)
-        => RegistryRepo.Plugins.Lookup(ID);
+    public IDuperyPlugin getPluginCore(ID ID) => RegistryRepo.Plugins.Lookup(ID);
 
     public void RegisterImage(ID ID, string filePath)
     {
@@ -233,12 +309,14 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         return (Roles)RoleVal;
     }
 
-    // public void RegisterRoleInRegion(ID ID)//, bool starting_available_roles = false)
-    // {
-    //     // RegistryRepo.RoleRegionData.Lookup(ID).IsGeneric = true;
-    //     // if (starting_available_roles)
-    //     //     RegistryRepo.RoleRegionData.Lookup(ID).IsGenericStarting = true;
-    // }
+    private void RegisterBaseGameRole(ID ID, RoleMetaData Role, Roles r)
+    {
+        RegistryRepo.RoleData.Register(ID, Role);
+
+        RegistryRepo.RoleEnumValue.Register(ID, (int)r);
+
+        Logger.LogInfo($"Registered Base Role with ID {ID}");
+    }
 
     public void RegisterRoleInRegion(ID ID, ID Region, int Tier)
     {
@@ -270,23 +348,8 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         }
         Logger.LogInfo("Starting Dependency sorting.");
         List<IDuperyPlugin> sortedPlugins = SortByDependencies(plugins);
-        Logger.LogInfo("Starting plugin Pre-Initialisation.");
-        foreach (var p in sortedPlugins)
-        {
-            p.PreInit(this);
-        }
-        Logger.LogInfo("Starting plugin Initialisation.");
-        foreach (var p in sortedPlugins)
-        {
-            p.Init(this);
-        }
-        Logger.LogInfo("Starting plugin Post-Initialisation.");
-        foreach (var p in sortedPlugins)
-        {
-            p.PostInit(this);
-        }
 
-        Logger.LogInfo("Finished loading plugins.");
+        PluginSetup = new PluginInitialiser(sortedPlugins, this, this, this);
     }
 
     static IEnumerable<Assembly> GetPluginAssemblies(FrameworkConfig Config)
@@ -412,9 +475,6 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     public HashSet<ID> getRegionAvailable(ID ID)
         => [.. RegistryRepo.RoleData.Lookup(ID).RegionTier.Keys];
 
-    // public HashSet<ID> getRegionStarting(ID ID)
-    //     => RegistryRepo.RoleRegionData.Lookup(ID).RegionStartingAvailable;
-
     public RoleMetaData GetRoleMetaData(ID ID)
         => RegistryRepo.RoleData.Lookup(ID);
 
@@ -450,5 +510,23 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
         public RoleData CreateSetRole(int address, (int, int) boardPos, Random rand, Maybe<RoleData> _true_self)
             => Role.createRole(address, new UnityEngine.Vector2Int(boardPos.Item1, boardPos.Item2), rand, _true_self);
+    }
+
+    private class PluginInitialiser(List<IDuperyPlugin> Plugins, PreInitCore pre, InitCore init, PostInitCore post)
+    {
+        public void DoPreInit()
+        {
+            Plugins.ForEach(p => p.PreInit(pre));
+        }
+
+        public void DoInit()
+        {
+            Plugins.ForEach(p => p.Init(init));
+        }
+
+        public void DoPostInit()
+        {
+            Plugins.ForEach(p => p.PostInit(post));
+        }
     }
 }

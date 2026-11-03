@@ -35,10 +35,10 @@ public class ExamplePlugin : IDuperyPlugin
                 { BaseGameIDs.RegionDocks, 0 }
             }
         ));
-
-        //Allow the example role to be (a starting role) generated in all regions.
-        // Core.RegisterRoleInRegion(ExampleRole.ID, true);
     }
 
-    public void PostInit(PostInitCore Core) { }
+    public void PostInit(PostInitCore Core)
+    {
+        Core.GetRoleMetaData(BaseGameIDs.GetBaseGameID(Roles.PRIEST)).RegionTier.Clear();
+    }
 }
