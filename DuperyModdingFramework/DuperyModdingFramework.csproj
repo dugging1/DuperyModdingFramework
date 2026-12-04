@@ -31,6 +31,9 @@
     <Reference Include="Assembly-CSharp">
       <HintPath>..\libs\Assembly-CSharp.dll</HintPath>
     </Reference>
+    <Reference Include="DMF-Compat">
+      <HintPath>..\libs\DMF-Compat.dll</HintPath>
+    </Reference>
     <Reference Include="grglib">
       <HintPath>..\libs\gildedrunegames.grglib.dll</HintPath>
     </Reference>

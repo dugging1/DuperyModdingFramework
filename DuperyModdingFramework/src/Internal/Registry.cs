@@ -34,6 +34,11 @@ public class Registry<T> : IRegistry<T>
     {
         data[ID] = Val;
     }
+
+    public void Clear()
+    {
+        data.Clear();
+    }
 }
 
 public class IntRegistry : IBiRegistry<int>
@@ -59,5 +64,7 @@ public class IntRegistry : IBiRegistry<int>
     }
 
     public ID ReverseLookup(int Val) => ReverseMapping[Val];
+
+    public void Clear() { Mapping.Clear(); ReverseMapping.Clear(); }
 }
 

@@ -6,8 +6,10 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using DMF_Lib;
+
 using DMF_Lib.Helpers;
 using DuperyModdingFramework.Internal;
+using GRGLib.Extensions.Collections;
 using GRGLib.Maybe;
 using GRGLib.Serializable;
 using HarmonyLib;
@@ -19,9 +21,10 @@ namespace DuperyModdingFramework;
 
 [BepInPlugin("dgging.DuperyModdingFramework", "Dupery Modding Framework", FrameworkVersion)]
 [BepInProcess("Dupery.exe")]
-public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, PostInitCore
+public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, PostInitCore, DMF_Compat.IDuperyModManager
 {
-    public const string FrameworkVersion = "0.0.5";
+    public const string FrameworkVersion = "0.1.1";
+    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 1);
     internal static new ManualLogSource Logger;
     internal new FrameworkConfig Config = new(Path.GetFullPath("."));
     private static DuperyModdingFramework instance = null;
@@ -30,8 +33,9 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     public static GameState GameState { get => GameHandler.State; }
     public static RegionsSO RegionsData { get => GameHandler.instance.regions_data; }
 
-
     public static PluginInitialiser PluginSetup;
+
+    public List<string> workshop_paths = new List<string>();
 
     private void Awake()
     {
@@ -44,10 +48,94 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
 
         patchMethods();
+       
+
+        /*        SceneManager.sceneLoaded += OnSceneLoaded;
+        */
+        reloadFramework();
+
+        ModdingMenu.dupery_mod_manager = this;
+    }
+
+    internal void cleanRegionData()
+    {
+        RegionDataSO clock = RegionsData[CaseType.CLOCK];
+        RegionDataSO dock = RegionsData[CaseType.DOCKS];
+        RegionDataSO casino = RegionsData[CaseType.CASINO];
+
+        getInitialRolesFromRegion(clock).ForEach(_e =>
+        {
+            IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+            role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+        });
+        
+        getInitialRolesFromRegion(dock).ForEach(_e =>
+        {
+            IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+            role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+        });
+
+        getInitialRolesFromRegion(casino).ForEach(_e =>
+        {
+            IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+            role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+        });
+
+        getNonePrimeSetsRolesFromRegion(clock).ForEach(_e =>
+        {
+            IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+            role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+        });
+
+        getNonePrimeSetsRolesFromRegion(dock).ForEach(_e =>
+        {
+            IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+            role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+        });
+
+        getNonePrimeSetsRolesFromRegion(casino).ForEach(_e =>
+        {
+            IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+            role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+        });
+
+        getTierUpRolesFromRegion(clock).ForEach(_ee =>
+        {
+            _ee.ForEach(_e =>
+            {
+                IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+                role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+            });
+        });
+
+        getTierUpRolesFromRegion(dock).ForEach(_ee =>
+        {
+            _ee.ForEach(_e =>
+            {
+                IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+                role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+            });
+        });
+
+        getTierUpRolesFromRegion(casino).ForEach(_ee =>
+        {
+            _ee.ForEach(_e =>
+            {
+                IEnumerable<SetsRoleNode> role_nodes = _e.fetchNodes<SetsRoleNode>().Where(_e => Patches.isModdedCheck(_e.getRole()));
+                role_nodes.ToList().ForEach(_nodes => _e.RemoveNode(_nodes));
+            });
+        });
+    }
+
+    internal void reloadFramework()
+    {
+        RegistryRepo.ResetRepo();
+        cleanRegionData();
+
         RegistryRepo.RegionData.Register(BaseGameIDs.RegionClock, new RegionData(
-            () => getInitialRolesFromRegion(GetRegionData(CaseType.CLOCK)),
-            () => getTierUpRolesFromRegion(GetRegionData(CaseType.CLOCK)),
-            () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.CLOCK))
+           () => getInitialRolesFromRegion(GetRegionData(CaseType.CLOCK)),
+           () => getTierUpRolesFromRegion(GetRegionData(CaseType.CLOCK)),
+           () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.CLOCK))
         ));
         RegistryRepo.RegionData.Register(BaseGameIDs.RegionDocks, new RegionData(
             () => getInitialRolesFromRegion(GetRegionData(CaseType.DOCKS)),
@@ -65,20 +153,42 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
             () => getNonePrimeSetsRolesFromRegion(GetRegionData(CaseType.BACK_ALLEYS))
         ));
 
-        SceneManager.sceneLoaded += OnSceneLoaded;
-
         Logger.LogInfo("Loading mods.");
-        LoadPlugins();
+        bool should_skip_plugin_init_phases = !LoadPlugins();
         Logger.LogInfo("Finished loading plugins.");
 
-        Logger.LogInfo("Starting plugin Pre-Initialisation.");
-        PluginSetup.DoPreInit();
+        if (should_skip_plugin_init_phases)
+        {
+            Logger.LogInfo("No plugins detected: Skipping plugin Pre-Initialisation.");
+            Logger.LogInfo("No plugins detected: Skipping plugin Initialisation.");
+        }
+        else
+        {
+            Logger.LogInfo("Starting plugin Pre-Initialisation.");
+            PluginSetup.DoPreInit();
 
-        Logger.LogInfo("Starting plugin Initialisation.");
-        PluginSetup.DoInit();
+            Logger.LogInfo("Starting plugin Initialisation.");
+            PluginSetup.DoInit();
+        }
+
+        Logger.LogInfo("Constructing base game data.");
+        ConstructBaseGameData();
+
+        if (should_skip_plugin_init_phases)
+        {
+            Logger.LogInfo("No plugins detected: Skipping plugin Post-Initialisation.");
+        }
+        else
+        {
+            Logger.LogInfo("Starting plugin Post-Initialisation.");
+            PluginSetup.DoPostInit();
+        }
+
+        Logger.LogInfo("Adding roles to region data.");
+        AddRegisteredRoles();
     }
 
-    private void OnSceneLoaded(Scene s, LoadSceneMode mode)
+/*    private void OnSceneLoaded(Scene s, LoadSceneMode mode)
     {
         if (s.name.Equals("LevelTransitionScene"))
         {
@@ -91,13 +201,15 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
             Logger.LogInfo("Adding roles to region data.");
             AddRegisteredRoles();
         }
-    }
+    }*/
 
     private void RegisterVanillaRoles()
     {
         Logger.LogInfo("Getting base game role dictionary.");
         var f = typeof(BaseGameIDs).GetField("BaseGameRoles", BindingFlags.Static | BindingFlags.NonPublic);
         Dictionary<Roles, ID> baseGameLookup = (Dictionary<Roles, ID>)f.GetValue(null);
+
+        baseGameLookup.Clear();
 
         foreach (var r in (Roles[])Enum.GetValues(typeof(Roles)))
         {
@@ -333,10 +445,10 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     }
 
 
-    void LoadPlugins()
+    bool LoadPlugins()
     {
-        IEnumerable<IDuperyPlugin> plugins = GetDuperyPlugins(GetPluginAssemblies(Config));
-        if (!PluginDepsSatisfied(plugins))
+        HashSet<(IDuperyPlugin,string)> plugins = [..GetDuperyPlugins(GetPluginAssemblies(Config,workshop_paths))];
+        if (!PluginDepsSatisfied(plugins.Select(_e => _e.Item1)))
         {
             // TODO: Good error message.
             throw new Exception("Plugin is missing dependencies.");
@@ -345,15 +457,36 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         if (!plugins.Any())
         {
             Logger.LogInfo("No plugins loaded. Ending initialisation process.");
-            return;
+            PluginSetup = new PluginInitialiser(new List<IDuperyPlugin>(), new Dictionary<IDuperyPlugin, string>(), this, this, this);
+            return false;
         }
         Logger.LogInfo("Starting Dependency sorting.");
-        List<IDuperyPlugin> sortedPlugins = SortByDependencies(plugins);
 
-        PluginSetup = new PluginInitialiser(sortedPlugins, this, this, this);
+        List<IDuperyPlugin> disabled_plugins = new List<IDuperyPlugin>();
+        Dictionary<IDuperyPlugin,string> file_paths = new Dictionary<IDuperyPlugin,string>();
+
+        foreach (var plugin in plugins)
+        {
+            IDuperyPlugin mod = plugin.Item1;
+            string path = plugin.Item2;
+
+            file_paths.Add(mod, path);
+
+            if (Path.GetDirectoryName(path).Contains(PluginInitialiser.disabled_dir_name))
+            {
+                disabled_plugins.Add(mod);
+            }
+        }
+
+        List<IDuperyPlugin> sortedPlugins = SortByDependencies(plugins.Select(_e => _e.Item1));
+
+        PluginSetup = new PluginInitialiser(sortedPlugins, file_paths, this, this, this);
+
+        disabled_plugins.ForEach(_fks => PluginSetup.DisablePlugin(_fks,false));
+        return true;
     }
 
-    static IEnumerable<Assembly> GetPluginAssemblies(FrameworkConfig Config)
+    static IEnumerable<(Assembly,string)> GetPluginAssemblies(FrameworkConfig Config, List<string> _workshop_paths)
     {
         Logger.LogInfo($"Loading mods from {Config.ModsFolderPath}");
         if (Directory.Exists(Config.ModsFolderPath))
@@ -364,20 +497,35 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
                 if (Path.GetExtension(f).Equals(".dll"))
                 {
                     Logger.LogInfo("Found dll file.");
-                    yield return Assembly.LoadFile(Path.GetFullPath(f));
+                    yield return (Assembly.LoadFile(Path.GetFullPath(f)),Path.GetFullPath(f));
+                }
+            }
+        }
+        foreach (var p in _workshop_paths)
+        {
+            if (Directory.Exists(p))
+            {
+                foreach (var f in Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories))
+                {
+                    Logger.LogInfo($"Checking file at: {f} with extension: {Path.GetExtension(f)}");
+                    if (Path.GetExtension(f).Equals(".dll"))
+                    {
+                        Logger.LogInfo("Found dll file.");
+                        yield return (Assembly.LoadFile(Path.GetFullPath(f)), Path.GetFullPath(f));
+                    }
                 }
             }
         }
     }
 
-    static IEnumerable<IDuperyPlugin> GetDuperyPlugins(IEnumerable<Assembly> assemblies)
+    static IEnumerable<(IDuperyPlugin,string)> GetDuperyPlugins(IEnumerable<(Assembly,string)> assemblies)
         => assemblies.SelectMany(a =>
-            a.GetTypes().Where(
+            a.Item1.GetTypes().Where(
                 t => t.IsClass
                     && !t.IsAbstract
                     && typeof(IDuperyPlugin).IsAssignableFrom(t)
-            )
-        .Select(cls => (IDuperyPlugin)Activator.CreateInstance(cls)));
+            ).Select(_e => (_e,a.Item2))
+        .Select<(Type, string), (IDuperyPlugin, string)>(cls => ((IDuperyPlugin)Activator.CreateInstance(cls.Item1),cls.Item2)));
 
     static bool PluginDepsSatisfied(IEnumerable<IDuperyPlugin> plugins)
     {
@@ -484,6 +632,91 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         RegistryRepo.RoleData.Update(ID, Change(RegistryRepo.RoleData.Lookup(ID)));
     }
 
+    List<DMF_Compat.IDuperyPluginCompat> DMF_Compat.IDuperyModManager.fetchPlugins()
+    {
+        reloadFramework();
+        return PluginSetup.GetPluginList().Select(_e => (DMF_Compat.IDuperyPluginCompat)new CompatPlugin(_e)).ToList();
+    }
+
+    public void enablePlugin(DMF_Compat.IDuperyPluginCompat _plugin)
+    {
+        if (_plugin is CompatPlugin _c)
+        {
+            PluginSetup.EnablePlugin(_c.getPlugin());
+        }
+        else
+        {
+            throw new InvalidOperationException($"{_plugin} is not a CompatPlugin. Cannot be enabled!");
+        }
+    }
+
+    public void disablePlugin(DMF_Compat.IDuperyPluginCompat _plugin)
+    {
+        if (_plugin is CompatPlugin _c)
+        {
+            PluginSetup.DisablePlugin(_c.getPlugin());
+        }
+        else
+        {
+            throw new InvalidOperationException($"{_plugin} is not a CompatPlugin. Cannot be disabled!");
+        }
+    }
+
+    public bool isPluginEnabled(DMF_Compat.IDuperyPluginCompat _plugin)
+    {
+        if (_plugin is CompatPlugin _c)
+        {
+            return !PluginSetup.getIsPluginDisabled(_c.getPlugin());
+        }
+        else
+        {
+            throw new InvalidOperationException($"{_plugin} is not a CompatPlugin. Hard to tell whats going on here?");
+        }
+    }
+
+    public DMF_Compat.Version getFrameworkVersion() => new DMF_Compat.Version(FrameworkVersionStruct.Major, FrameworkVersionStruct.Minor, FrameworkVersionStruct.Build);
+
+    public string getPluginFilepath(DMF_Compat.IDuperyPluginCompat _plugin)
+    {
+        if (_plugin is CompatPlugin _c)
+        {
+            return PluginSetup.getPathToPlugin(_c.getPlugin());
+        } else
+        {
+            throw new InvalidOperationException($"{_plugin} is not a CompatPlugin. What happened here?");
+        }
+    }
+
+    public void setSteamWorkshopPaths(List<string> _paths)
+    {
+        workshop_paths = _paths;
+    }
+
+    public class CompatPlugin(IDuperyPlugin _plugin) : DMF_Compat.IDuperyPluginCompat
+    {
+        public DMF_Compat.ID PluginID => new DMF_Compat.ID(_plugin.PluginID.Stem, _plugin.PluginID.Name);
+
+        public DMF_Compat.Version PluginVersion => new DMF_Compat.Version(_plugin.PluginVersion.Major, _plugin.PluginVersion.Minor, _plugin.PluginVersion.Build);
+
+        public IDictionary<DMF_Compat.ID, DMF_Compat.DependencyData> PluginDependencies { get; } =
+            _plugin.PluginDependencies.Select(_k => (new DMF_Compat.ID(_k.Key.Stem, _k.Key.Name),
+                                                     new DMF_Compat.DependencyData(
+                                                         new DMF_Compat.VersionRange(_k.Value.RequiredVersion.Lower.fmap(_e => new DMF_Compat.Version(_e.Major, _e.Minor, _e.Build)),
+                                                                                     _k.Value.RequiredVersion.Upper.fmap(_e => new DMF_Compat.Version(_e.Major, _e.Minor, _e.Build))), 
+                                                                                    (DMF_Compat.DependencyFlag)((int)_k.Value.Flag))))
+            .ToDictionary(_k => _k.Item1, _v => _v.Item2);
+
+        public IDuperyPlugin getPlugin() => _plugin;
+
+        public string PluginName => _plugin.PluginName;
+
+        public string Author => _plugin.Author;
+
+        public string Description => _plugin.Description;
+    }
+
+
+
     internal class DependencySorter : IEqualityComparer<IDuperyPlugin>
     {
         public bool Equals(IDuperyPlugin x, IDuperyPlugin y)
@@ -513,21 +746,69 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
             => Role.createRole(address, new UnityEngine.Vector2Int(boardPos.Item1, boardPos.Item2), rand, _true_self);
     }
 
-    public class PluginInitialiser(List<IDuperyPlugin> Plugins, PreInitCore pre, InitCore init, PostInitCore post)
+    public class PluginInitialiser(List<IDuperyPlugin> Plugins, Dictionary<IDuperyPlugin,string> plugin_paths, PreInitCore pre, InitCore init, PostInitCore post)
     {
+        List<IDuperyPlugin> disabled_plugins = [];
+
+        public bool getIsPluginDisabled(IDuperyPlugin _plugin) => disabled_plugins.Contains(_plugin);
+
+        public List<IDuperyPlugin> GetPluginList() => Plugins;
+
+        public string getPathToPlugin(IDuperyPlugin _plugin) => plugin_paths[_plugin];
+
+        public const string disabled_dir_name = "disabled";
+
+
+        internal void DisablePlugin(IDuperyPlugin _plugin, bool _move_file = true)
+        {
+            if (plugin_paths.ContainsKey(_plugin) && File.Exists(plugin_paths[_plugin]) && !disabled_plugins.Contains(_plugin))
+            {
+                if (_move_file)
+                {
+                    string old_path = plugin_paths[_plugin];
+                    string new_path = Path.Combine(Path.GetDirectoryName(old_path), disabled_dir_name, Path.GetFileName(old_path));
+                    if (File.Exists(new_path)) File.Delete(new_path);
+                    if (!Directory.Exists(Path.GetDirectoryName(new_path))) Directory.CreateDirectory(Path.GetDirectoryName(new_path));
+                    File.Move(old_path, new_path);
+                    plugin_paths[_plugin] = new_path;
+                }
+                disabled_plugins.Add(_plugin);
+                return;
+            }
+            Logger.LogError($"Unable to disable plugin: {_plugin.PluginName}");
+        }
+
+        internal void EnablePlugin(IDuperyPlugin _plugin, bool _move_file = true)
+        {
+            if (plugin_paths.ContainsKey(_plugin) && File.Exists(plugin_paths[_plugin]) && disabled_plugins.Contains(_plugin))
+            {
+                if (_move_file)
+                {
+                    string old_path = plugin_paths[_plugin];
+                    string new_path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(old_path),"..",Path.GetFileName(old_path)));
+                    if (File.Exists(new_path)) File.Delete(new_path);
+                    File.Move(old_path, new_path);
+                    plugin_paths[_plugin] = new_path;
+                }
+                disabled_plugins.Remove(_plugin);
+                return;
+            }
+            Logger.LogError($"Unable to enable plugin: {_plugin.PluginName}");
+        }
+
         internal void DoPreInit()
         {
-            Plugins.ForEach(p => p.PreInit(pre));
+            Plugins.Where(_e => !disabled_plugins.Contains(_e)).ToList().ForEach(p => p.PreInit(pre));
         }
 
         internal void DoInit()
         {
-            Plugins.ForEach(p => p.Init(init));
+            Plugins.Where(_e => !disabled_plugins.Contains(_e)).ToList().ForEach(p => p.Init(init));
         }
 
         internal void DoPostInit()
         {
-            Plugins.ForEach(p => p.PostInit(post));
+            Plugins.Where(_e => !disabled_plugins.Contains(_e)).ToList().ForEach(p => p.PostInit(post));
         }
     }
 }

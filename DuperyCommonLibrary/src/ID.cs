@@ -13,5 +13,16 @@ public static class BaseGameIDs
     public static ID RegionBackAlley { get; } = new ID("Base", "RegionBackAlley");
 
     private static Dictionary<Roles, ID> BaseGameRoles = new Dictionary<Roles, ID>();
-    public static ID GetBaseGameID(Roles r) => BaseGameRoles[r];
+    public static ID GetBaseGameID(Roles r) {
+
+        try
+        {
+            return BaseGameRoles[r];
+
+        }
+        catch (System.Exception _e)
+        {
+            throw new System.Exception($"Could not find base game role: {r}", _e);
+        }
+    } 
 }

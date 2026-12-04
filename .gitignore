@@ -57,3 +57,5 @@ libs/
 AssemblyData.txt
 
 .vscode/
+
+.vs/

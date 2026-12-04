@@ -60,4 +60,17 @@ internal static class RegistryRepo
 
     internal static Registry<RegionData> RegionData = new();
 
+    internal static void ResetRepo() {
+        Plugins.Clear(); 
+        RoleData.Clear(); 
+        NextRoleEnumValue = Enum.GetValues(typeof(Roles)).Length;
+        RoleEnumValue.Clear();
+        Leads.Clear();
+        RegionLeadChoiceAdditions.Clear();
+        Sprites.Clear();
+        ConfigFiles.Clear();
+        RegionData.Clear();
+        
+    }
+
 }

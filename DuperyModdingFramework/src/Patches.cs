@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using BepInEx;
 using DMF_Lib;
@@ -19,7 +20,7 @@ class Patches
     //Return false skips original code.
     static bool isModdedRole<T>(ref T _result, Roles r, Func<ID, T> OnModded)
     {
-        if ((int)r >= Enum.GetValues(typeof(Roles)).Length && (int)r < 10000)
+        if (isModdedCheck(r))
         {
             ID id = RegistryRepo.RoleEnumValue.ReverseLookup((int)r);
             _result = OnModded(id);
@@ -27,6 +28,8 @@ class Patches
         }
         return true;
     }
+
+    internal static bool isModdedCheck(Roles _r) => (int)_r >= Enum.GetValues(typeof(Roles)).Length && (int)_r < 10000;
 
     [HarmonyPatch(typeof(CaseHelper), "createEmptyRole")]
     [HarmonyPrefix]
@@ -153,6 +156,14 @@ class Patches
         DuperyModdingFramework.Logger.LogInfo($"Reduced role list has length: {ret.Count}");
         __result = ret;
         return false;
+    }
+
+    [HarmonyPatch(typeof(GameHandler), "OnDestroy")]
+    [HarmonyPrefix]
+    static void OnDestroy(GameHandler __instance)
+    {
+        if (__instance == GameHandler.instance)
+        Process.GetCurrentProcess().Kill();
     }
 
 }
