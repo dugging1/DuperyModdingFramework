@@ -14,7 +14,6 @@ using GRGLib.Maybe;
 using GRGLib.Serializable;
 using HarmonyLib;
 using Nodes.Logic;
-using UnityEngine.SceneManagement;
 
 namespace DuperyModdingFramework;
 
@@ -23,8 +22,8 @@ namespace DuperyModdingFramework;
 [BepInProcess("Dupery.exe")]
 public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, PostInitCore, DMF_Compat.IDuperyModManager
 {
-    public const string FrameworkVersion = "0.1.1";
-    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 1);
+    public const string FrameworkVersion = "0.1.6";
+    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 6);
     internal static new ManualLogSource Logger;
     internal new FrameworkConfig Config = new(Path.GetFullPath("."));
     private static DuperyModdingFramework instance = null;
@@ -36,6 +35,8 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
     public static PluginInitialiser PluginSetup;
 
     public List<string> workshop_paths = new List<string>();
+    public List<string> disabled_workshop_paths = new List<string>();
+
 
     private void Awake()
     {
@@ -474,7 +475,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
             if (Path.GetDirectoryName(path).Contains(PluginInitialiser.disabled_dir_name))
             {
-                disabled_plugins.Add(mod);
+                disabled_plugins.Add(mod); //local mods only! 
             }
         }
 
@@ -483,6 +484,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         PluginSetup = new PluginInitialiser(sortedPlugins, file_paths, this, this, this);
 
         disabled_plugins.ForEach(_fks => PluginSetup.DisablePlugin(_fks,false));
+        file_paths.where((_plugin,_path_with_filename) => disabled_workshop_paths.Contains(Path.GetDirectoryName(_path_with_filename))).Keys.ToList().ForEach(_guh => PluginSetup.DisableWorkshopPlugin(_guh));
         return true;
     }
 
@@ -687,9 +689,34 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         }
     }
 
-    public void setSteamWorkshopPaths(List<string> _paths)
+    public void setSteamWorkshopPaths(List<string> _paths, List<string> _disabled_paths)
     {
         workshop_paths = _paths;
+        disabled_workshop_paths = _disabled_paths;
+    }
+
+    public void markWorkshopPluginEnabled(DMF_Compat.IDuperyPluginCompat _plugin)
+    {
+        if (_plugin is CompatPlugin _c)
+        {
+            PluginSetup.EnableWorkshopPlugin(_c.getPlugin());
+        }
+        else
+        {
+            throw new InvalidOperationException($"{_plugin} is not a CompatPlugin. Cannot be disabled!");
+        }
+    }
+
+    public void markWorkshopPluginDisabled(DMF_Compat.IDuperyPluginCompat _plugin)
+    {
+        if (_plugin is CompatPlugin _c)
+        {
+            PluginSetup.DisableWorkshopPlugin(_c.getPlugin());
+        }
+        else
+        {
+            throw new InvalidOperationException($"{_plugin} is not a CompatPlugin. Cannot be disabled!");
+        }
     }
 
     public class CompatPlugin(IDuperyPlugin _plugin) : DMF_Compat.IDuperyPluginCompat
@@ -758,6 +785,9 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
         public const string disabled_dir_name = "disabled";
 
+        internal void DisableWorkshopPlugin(IDuperyPlugin _plugin) => DisablePlugin(_plugin, false);
+
+        internal void EnableWorkshopPlugin(IDuperyPlugin _plugin) => EnablePlugin(_plugin, false);
 
         internal void DisablePlugin(IDuperyPlugin _plugin, bool _move_file = true)
         {
@@ -795,6 +825,8 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
             }
             Logger.LogError($"Unable to enable plugin: {_plugin.PluginName}");
         }
+
+        
 
         internal void DoPreInit()
         {

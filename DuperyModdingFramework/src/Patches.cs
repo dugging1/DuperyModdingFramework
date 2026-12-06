@@ -162,8 +162,16 @@ class Patches
     [HarmonyPrefix]
     static void OnDestroy(GameHandler __instance)
     {
-        if (__instance == GameHandler.instance)
-        Process.GetCurrentProcess().Kill();
-    }
+        if (__instance == null)
+        {
+            DuperyModdingFramework.Logger.LogInfo("Something strange is going on while trying to exit!");
+        } else {
+            if (__instance == GameHandler.instance)
+            {
 
+                DuperyModdingFramework.Logger.LogInfo("Instance Match about to Destroy itself! Game is trying to close! Lets get outta here!");
+                Process.GetCurrentProcess().Kill();
+            }
+        }        
+    }
 }
