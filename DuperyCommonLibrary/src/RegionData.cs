@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using GRGLib.Maybe;
 using Nodes.Logic;
 
 namespace DMF_Lib;
 
 public record struct RegionData(
-    Func<List<RoleSetsGraph>> GetInitialRoles,
-    Func<List<List<RoleSetsGraph>>> GetTierUpRoles,
-    Func<List<RoleSetsGraph>> GetNonePrimeSets
+    Func<Maybe<List<RoleSetsGraph>>> GetInitialRoles,
+    Func<Maybe<List<List<RoleSetsGraph>>>> GetTierUpRoles,
+    Func<Maybe<List<RoleSetsGraph>>> GetNonePrimeSets
 );
