@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using BepInEx;
 using DMF_Lib;
 using DuperyModdingFramework.Internal;
 using GRGLib.Extensions.Collections;
 using GRGLib.Maybe;
+using GRGLib.Serializable;
 using HarmonyLib;
 using Tomlyn.Model;
 using UnityEngine;
+using UnityEngine.XR;
 
 namespace DuperyModdingFramework;
 
@@ -19,7 +22,7 @@ class Patches
     //Return false skips original code.
     static bool isModdedRole<T>(ref T _result, Roles r, Func<ID, T> OnModded)
     {
-        if ((int)r >= Enum.GetValues(typeof(Roles)).Length && (int)r < 10000)
+        if (isModdedCheck(r))
         {
             ID id = RegistryRepo.RoleEnumValue.ReverseLookup((int)r);
             _result = OnModded(id);
@@ -27,6 +30,8 @@ class Patches
         }
         return true;
     }
+
+    internal static bool isModdedCheck(Roles _r) => (int)_r >= Enum.GetValues(typeof(Roles)).Length && (int)_r < 10000;
 
     [HarmonyPatch(typeof(CaseHelper), "createEmptyRole")]
     [HarmonyPrefix]
@@ -40,43 +45,62 @@ class Patches
         => isModdedRole(ref __result, _role,
         id => RegistryRepo.RoleData.Lookup(id).StartingClassification);
 
+
 #pragma warning disable Harmony003 // Harmony non-ref patch parameters modified
+    [HarmonyPatch(typeof(CaseHelper), "fromSave", [typeof(Save.RoleSave), typeof(System.Random)])]
+    [HarmonyPrefix]
+    static bool fromSave(ref RoleData __result, Save.RoleSave _save, System.Random _rand)
+        => isModdedRole(ref __result, _save.data.role,
+            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.fromSave(_save,_rand));
+
+    [HarmonyPatch(typeof(CaseHelper), "disguiseFromSave", [typeof(Save.RoleDataSave), typeof(System.Random)])]
+    [HarmonyPrefix]
+    static bool disguiseFromSave(ref RoleData __result, Save.RoleDataSave _save, System.Random _rand)
+        => isModdedRole(ref __result, _save.role,
+            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.disguiseFromSave(_save, _rand));
+
     [HarmonyPatch(typeof(CaseHelper), "createRole")]
     [HarmonyPrefix]
-    static bool createRole(ref RoleData __result, Roles _role, int _address, Vector2Int _board_pos, System.Random _rand, Maybe<RoleData> _true_self)
+    static bool createRole(ref RoleData __result, Roles _role, int _address, Vector2Int _board_pos, System.Random _rand, Maybe<RoleData> _true_self, SerializableDictionary<string, SpecialFlagData> _special_flags)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.CreateSetRole(_address, (_board_pos.x, _board_pos.y), _rand, _true_self));
+            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.CreateSetRole(_address, (_board_pos.x, _board_pos.y), _rand, _true_self, _special_flags));
 #pragma warning restore Harmony003 // Harmony non-ref patch parameters modified
 
     [HarmonyPatch(typeof(RoleHelper), "isClockRole")]
     [HarmonyPrefix]
     static bool isClockRole(ref bool __result, Roles _role)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.CLOCK)
-                || RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.NONE)
+            id => RegistryRepo.RoleData.Lookup(id).RegionTier.Keys.Contains(BaseGameIDs.RegionClock)// RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.CLOCK)
+                || isRoleGeneric(id)
             );
 
     [HarmonyPatch(typeof(RoleHelper), "isDocksRole")]
     [HarmonyPrefix]
     static bool isDocksRole(ref bool __result, Roles _role)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.DOCKS)
-                || RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.NONE)
+            id => RegistryRepo.RoleData.Lookup(id).RegionTier.Keys.Contains(BaseGameIDs.RegionDocks)
+                || isRoleGeneric(id)
         );
 
     [HarmonyPatch(typeof(RoleHelper), "isCasinoRole")]
     [HarmonyPrefix]
     static bool isCasinoRole(ref bool __result, Roles _role)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.CASINO)
-                || RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.NONE)
+            id => RegistryRepo.RoleData.Lookup(id).RegionTier.Keys.Contains(BaseGameIDs.RegionCasino)
+                || isRoleGeneric(id)
         );
+
+    internal static bool isRoleGeneric(ID id)
+    {
+        var r = RegistryRepo.RoleData.Lookup(id);
+        HashSet<ID> Regions = [.. r.RegionTier.Keys];
+        return Regions.Contains(BaseGameIDs.RegionBackAlley) && Regions.Contains(BaseGameIDs.RegionCasino) && Regions.Contains(BaseGameIDs.RegionClock) && Regions.Contains(BaseGameIDs.RegionDocks);
+    }
 
     [HarmonyPatch(typeof(RoleHelper), "isGenericRole")]
     [HarmonyPrefix]
     static bool isGenericRole(ref bool __result, Roles _role)
-        => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleRegions.Lookup(id).Contains(Regions.NONE));
+        => isModdedRole(ref __result, _role, isRoleGeneric);
 
     [HarmonyPatch(typeof(RoleHelper), "isInnocent")]
     [HarmonyPrefix]
@@ -149,36 +173,20 @@ class Patches
         return false;
     }
 
-
-    [HarmonyPatch(typeof(GameState), nameof(GameState.setRegion))]
+    [HarmonyPatch(typeof(GameHandler), "OnDestroy")]
     [HarmonyPrefix]
-    static bool setRegion(RegionDataSO _region_settings)
+    static void OnDestroy(GameHandler __instance)
     {
-        List<Roles> availableRoles = getRegionDaataSO_availableRoles(_region_settings);
-        if (DuperyModdingFramework.Instance.Config.ClearRegionAvailableRoles)
-            availableRoles.Clear();
-        if (DuperyModdingFramework.Instance.Config.ClearRegionStartingRoles)
-            _region_settings.starting_available_roles.Clear();
-        foreach (var kv in RegistryRepo.RoleRegions.KeyValue)
+        if (__instance == null)
+        {
+            DuperyModdingFramework.Logger.LogInfo("Something strange is going on while trying to exit!");
+        } else {
+            if (__instance == GameHandler.instance)
             {
-                if (kv.Value.Contains(_region_settings.region) || kv.Value.Contains(Regions.NONE))
-                {
-                    availableRoles.Add((Roles)RegistryRepo.RoleEnumValue.Lookup(kv.Key));
-                    if (RegistryRepo.RoleStartingRegions.Lookup(kv.Key).Contains(_region_settings.region)
-                        || RegistryRepo.RoleStartingRegions.Lookup(kv.Key).Contains(Regions.NONE))
-                    {
-                        _region_settings.starting_available_roles.Add((Roles)RegistryRepo.RoleEnumValue.Lookup(kv.Key));
-                    }
-                }
+
+                DuperyModdingFramework.Logger.LogInfo("Instance Match about to Destroy itself! Game is trying to close! Lets get outta here!");
+                Process.GetCurrentProcess().Kill();
             }
-        return true;
+        }        
     }
-
-    static List<Roles> getRegionDaataSO_availableRoles(RegionDataSO rd)
-    {
-        return (List<Roles>)typeof(RegionDataSO).GetField("allowed_roles",
-            System.Reflection.BindingFlags.NonPublic
-            | System.Reflection.BindingFlags.Instance).GetValue(rd);
-    }
-
 }

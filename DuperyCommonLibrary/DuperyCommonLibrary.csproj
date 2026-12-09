@@ -17,6 +17,9 @@
     <Reference Include="grglocalisation">
       <HintPath>..\libs\gildedrunegames.grglocalisation.dll</HintPath>
     </Reference>
+    <Reference Include="XNode">
+      <HintPath>..\libs\XNode.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
 </Project>
