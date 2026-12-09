@@ -24,8 +24,8 @@ namespace DuperyModdingFramework;
 [BepInProcess("Dupery.exe")]
 public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, PostInitCore, DMF_Compat.IDuperyModManager
 {
-    public const string FrameworkVersion = "0.1.13";
-    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 13);
+    public const string FrameworkVersion = "0.1.14";
+    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 14);
     internal static new ManualLogSource Logger;
     internal new FrameworkConfig Config = new(Path.GetFullPath("."));
     private static DuperyModdingFramework instance = null;
@@ -941,7 +941,7 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
 
         internal void DoPreInit()
         {
-            Plugins.Where(_e => !disabled_plugins.Contains(_e)).ToList().ForEach(p => p.PreInit(pre));
+            Plugins.Where(_e => !disabled_plugins.Contains(_e)).ToList().ForEach(p => p.PreInit(pre,getPathToPlugin(p)));
         }
 
         internal void DoInit()

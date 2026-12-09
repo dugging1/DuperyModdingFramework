@@ -43,7 +43,7 @@ public interface IDuperyPlugin
     /// See the "PreInitCore" type for expected behaviour in this phase.
     /// </summary>
     /// <param name="Core">A reference to a core framework object that is capable of handling the required functionality for this phase.</param>
-    void PreInit(PreInitCore Core);
+    void PreInit(PreInitCore Core, string _mod_path);
 
     /// <summary>
     /// The method run during the initialisation phase of mod loading.

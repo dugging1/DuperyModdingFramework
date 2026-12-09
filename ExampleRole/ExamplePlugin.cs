@@ -18,9 +18,11 @@ public class ExamplePlugin : IDuperyPlugin
 
     public string Description => "An example plugin for learning the framework.";
 
-    public void PreInit(PreInitCore Core)
+    public void PreInit(PreInitCore Core, string _mod_path)
     {
         // Register config file or images here.
+
+        
     }
 
     public void Init(InitCore Core)
