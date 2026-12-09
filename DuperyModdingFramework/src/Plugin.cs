@@ -15,6 +15,7 @@ using GRGLib.Maybe;
 using GRGLib.Serializable;
 using HarmonyLib;
 using Nodes.Logic;
+using Save;
 
 namespace DuperyModdingFramework;
 
@@ -23,8 +24,8 @@ namespace DuperyModdingFramework;
 [BepInProcess("Dupery.exe")]
 public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, PostInitCore, DMF_Compat.IDuperyModManager
 {
-    public const string FrameworkVersion = "0.1.11";
-    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 11);
+    public const string FrameworkVersion = "0.1.13";
+    public static DMF_Lib.Version FrameworkVersionStruct = new DMF_Lib.Version(0, 1, 13);
     internal static new ManualLogSource Logger;
     internal new FrameworkConfig Config = new(Path.GetFullPath("."));
     private static DuperyModdingFramework instance = null;
@@ -873,8 +874,14 @@ public class DuperyModdingFramework : BaseUnityPlugin, PreInitCore, InitCore, Po
         public RoleData CreateEmpty()
             => Role.createEmptyRole();
 
-        public RoleData CreateSetRole(int address, (int, int) boardPos, Random rand, Maybe<RoleData> _true_self)
-            => Role.createRole(address, new UnityEngine.Vector2Int(boardPos.Item1, boardPos.Item2), rand, _true_self);
+        public RoleData CreateSetRole(int address, (int, int) boardPos, Random rand, Maybe<RoleData> _true_self, SerializableDictionary<string,SpecialFlagData> _special_flags)
+            => Role.createRole(address, new UnityEngine.Vector2Int(boardPos.Item1, boardPos.Item2), rand, _true_self, _special_flags);
+
+        public RoleData disguiseFromSave(RoleDataSave _save, Random _rand)
+            => _save.disguiseFromSave(_rand);
+
+        public RoleData fromSave(RoleSave _save, Random _rand)
+            => _save.fromSave(_rand);
     }
 
     public class PluginInitialiser(List<IDuperyPlugin> Plugins, Dictionary<IDuperyPlugin,string> plugin_paths, PreInitCore pre, InitCore init, PostInitCore post)

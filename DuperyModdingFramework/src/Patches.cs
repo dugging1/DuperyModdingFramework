@@ -7,9 +7,11 @@ using DMF_Lib;
 using DuperyModdingFramework.Internal;
 using GRGLib.Extensions.Collections;
 using GRGLib.Maybe;
+using GRGLib.Serializable;
 using HarmonyLib;
 using Tomlyn.Model;
 using UnityEngine;
+using UnityEngine.XR;
 
 namespace DuperyModdingFramework;
 
@@ -43,12 +45,25 @@ class Patches
         => isModdedRole(ref __result, _role,
         id => RegistryRepo.RoleData.Lookup(id).StartingClassification);
 
+
 #pragma warning disable Harmony003 // Harmony non-ref patch parameters modified
+    [HarmonyPatch(typeof(CaseHelper), "fromSave", [typeof(Save.RoleSave), typeof(System.Random)])]
+    [HarmonyPrefix]
+    static bool fromSave(ref RoleData __result, Save.RoleSave _save, System.Random _rand)
+        => isModdedRole(ref __result, _save.data.role,
+            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.fromSave(_save,_rand));
+
+    [HarmonyPatch(typeof(CaseHelper), "disguiseFromSave", [typeof(Save.RoleDataSave), typeof(System.Random)])]
+    [HarmonyPrefix]
+    static bool disguiseFromSave(ref RoleData __result, Save.RoleDataSave _save, System.Random _rand)
+        => isModdedRole(ref __result, _save.role,
+            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.disguiseFromSave(_save, _rand));
+
     [HarmonyPatch(typeof(CaseHelper), "createRole")]
     [HarmonyPrefix]
-    static bool createRole(ref RoleData __result, Roles _role, int _address, Vector2Int _board_pos, System.Random _rand, Maybe<RoleData> _true_self)
+    static bool createRole(ref RoleData __result, Roles _role, int _address, Vector2Int _board_pos, System.Random _rand, Maybe<RoleData> _true_self, SerializableDictionary<string, SpecialFlagData> _special_flags)
         => isModdedRole(ref __result, _role,
-            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.CreateSetRole(_address, (_board_pos.x, _board_pos.y), _rand, _true_self));
+            id => RegistryRepo.RoleData.Lookup(id).RoleFactory.CreateSetRole(_address, (_board_pos.x, _board_pos.y), _rand, _true_self, _special_flags));
 #pragma warning restore Harmony003 // Harmony non-ref patch parameters modified
 
     [HarmonyPatch(typeof(RoleHelper), "isClockRole")]
